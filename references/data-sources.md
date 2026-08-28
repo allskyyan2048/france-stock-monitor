@@ -59,14 +59,19 @@ crumb 认证流程已封装在 `scripts/yahoo_data.py::fetch_crumb()`：
 `financialData` 全字段（盈利/收入增速、利润率、现金流、目标价、评级）与估值指标，
 输出 `growth_universe.json`，供"高收益推荐 / 投资组合"模块建模。
 
-**预期年化收益模型**（口径，详见 `valuation-methods.md` 第 4 节）：
+**预期年化收益模型（三档情景）**（口径，详见 `valuation-methods.md` 第 4 节）：
 
 ```
-预期年化收益 ≈ 股息率(dividendYield) + (分析师平均目标价 − 现价)/现价
+预期年化收益 = 股息率(dividendYield) + (分析师目标价 − 现价)/现价
 ```
 
-其中"目标价隐含上行"反映 12 个月分析师共识回报预期（financialData.targetMeanPrice）。
-选股时用"预期年化收益 + 盈利增速交叉验证 + 行业分散 + 质量（ROE/利润率）"综合排序。
+目标价取分析师共识三档，对应三档预期年化（脚本输出 exp_pessimistic / exp_base / exp_optimistic）：
+- 悲观 = 最低目标价 targetLowPrice 隐含上行
+- 中性（基准）= 平均目标价 targetMeanPrice 隐含上行
+- 乐观 = 最高目标价 targetHighPrice 隐含上行
+
+选股时用"中性预期年化收益 + 盈利增速交叉验证 + 行业分散 + 质量（ROE/利润率）"综合排序，
+并用三档区间反映目标价分歧。
 
 ---
 

@@ -2,6 +2,10 @@
 """抓取候选股票池的增长/估值数据，用于高收益选股与投资组合构建。
 
 对每个候选股抓取：盈利增速、收入增速、ROE、利润率、分析师目标价/评级、股息率、PE 等。
+并输出**三档预期年化收益**（口径 = 股息率 + 分析师目标价隐含上行）：
+  - exp_pessimistic（悲观）  = 股息率 + (最低目标价 − 现价)/现价
+  - exp_base（中性/基准）    = 股息率 + (平均目标价 − 现价)/现价
+  - exp_optimistic（乐观）   = 股息率 + (最高目标价 − 现价)/现价
 输出 growth_universe.json（默认写入当前工作目录，可用 --out 指定路径）。
 
 用法（可在任意目录、任意平台运行，仅需 Python 3.8+，无第三方依赖）：
@@ -70,10 +74,21 @@ def build(ticker, sector, crumb):
     q = yd.fetch_quote_summary(ticker, crumb=crumb)
     sd, dks, fd, pd = (q.get('summaryDetail', {}), q.get('defaultKeyStatistics', {}),
                        q.get('financialData', {}), q.get('price', {}))
+    div_yield = yd.deep_get(sd, 'dividendYield') or yd.deep_get(dks, 'dividendYield')
+    target_mean = yd.deep_get(fd, 'targetMeanPrice')
+    target_high = yd.deep_get(fd, 'targetHighPrice')
+    target_low = yd.deep_get(fd, 'targetLowPrice')
+
+    def _exp(tgt):
+        """预期年化收益 = 股息率 + (目标价 − 现价)/现价；任一缺失返回 None。"""
+        if div_yield is None or tgt is None or price is None or price <= 0:
+            return None
+        return div_yield + (tgt - price) / price
+
     return {
         'ticker': ticker, 'name': CN.get(ticker, meta.get('shortName') or ticker), 'sector': sector,
         'price': price, 'change_pct': chg, 'chg_1y': chg1y,
-        'div_yield': yd.deep_get(sd, 'dividendYield') or yd.deep_get(dks, 'dividendYield'),
+        'div_yield': div_yield,
         'pe_trailing': yd.deep_get(sd, 'trailingPE'),
         'pe_forward': yd.deep_get(sd, 'forwardPE'),
         'pb': yd.deep_get(sd, 'priceToBook'),
@@ -82,9 +97,13 @@ def build(ticker, sector, crumb):
         'roe': yd.deep_get(dks, 'returnOnEquity'),
         'profit_margin': yd.deep_get(fd, 'profitMargins'),
         'fcf': yd.deep_get(fd, 'freeCashflow'),
-        'target_mean': yd.deep_get(fd, 'targetMeanPrice'),
-        'target_high': yd.deep_get(fd, 'targetHighPrice'),
-        'target_low': yd.deep_get(fd, 'targetLowPrice'),
+        'target_mean': target_mean,
+        'target_high': target_high,
+        'target_low': target_low,
+        # 预期年化收益三档情景（口径见 SKILL.md 模块 4 / valuation-methods.md §4）
+        'exp_pessimistic': _exp(target_low),   # 悲观：股息率 + 最低目标价隐含上行
+        'exp_base': _exp(target_mean),         # 中性（基准）：股息率 + 平均目标价隐含上行
+        'exp_optimistic': _exp(target_high),   # 乐观：股息率 + 最高目标价隐含上行
         'recommendation': yd.deep_get(fd, 'recommendationKey'),
         'analyst_count': yd.deep_get(fd, 'numberOfAnalystOpinions'),
         'market_cap': yd.deep_get(pd, 'marketCap'),
@@ -123,10 +142,12 @@ def main():
         print('ERR', e)
 
     if args.print:
-        print('\n--- 结果预览 ---')
-        for r in sorted(rows, key=lambda x: (x.get('div_yield') or 0), reverse=True)[:10]:
-            print(f"{r['ticker']:<10} {r['name']:<12} 股息率={(r.get('div_yield') or 0)*100:5.2f}%  "
-                  f"目标价={r.get('target_mean')}")
+        print('\n--- 结果预览（按中性预期年化排序，前 10）---')
+        for r in sorted(rows, key=lambda x: (x.get('exp_base') or -1), reverse=True)[:10]:
+            f3 = lambda v: f'{v*100:5.1f}%' if v is not None else '  N/A'
+            print(f"{r['ticker']:<10} {r['name']:<12} 悲观={f3(r.get('exp_pessimistic'))} "
+                  f"中性={f3(r.get('exp_base'))} 乐观={f3(r.get('exp_optimistic'))} "
+                  f"股息率={(r.get('div_yield') or 0)*100:5.2f}%")
 
     sys.exit(2 if not rows else (1 if errors else 0))
 
