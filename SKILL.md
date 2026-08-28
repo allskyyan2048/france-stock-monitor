@@ -1,6 +1,6 @@
 ---
 name: france-stock-monitor
-description: 法国股市监测与个股分析估值系统。用于监测法国股市（CAC 40/SBF 120/CAC Next 20 指数与 Euronext Paris 个股）行情、收集法国市场重要财经新闻、进行法国个股基本面分析与估值（PE/PB/股息率/DCF/可比估值）、构建高收益选股与投资组合、撰写法国市场后市分析报告。适用场景：法国股市行情查询、CAC 40 走势、巴黎股市/Bourse de Paris、法国财经新闻摘要、法国个股（空客/LVMH/道达尔/赛诺菲/施耐德等）分析估值、高股息/高收益个股筛选与组合构建、法国市场后市研判、每日/每周法国市场监测报告。
+description: 法国股市监测与个股分析估值系统。用于监测法国股市（CAC 40/SBF 120/CAC Next 20 指数与 Euronext Paris 个股）行情、收集法国市场重要财经新闻、进行法国个股基本面分析与估值（PE/PB/股息率/DCF/可比估值）、构建高收益选股与投资组合、撰写法国市场后市分析报告，并可生成带 ECharts 图表的中文 HTML 监测报告。适用场景：法国股市行情查询、CAC 40 走势、巴黎股市/Bourse de Paris、法国财经新闻摘要、法国个股（空客/LVMH/道达尔/赛诺菲/施耐德等）分析估值、高股息/高收益个股筛选与组合构建、法国市场后市研判、每日/每周法国市场监测报告（文字或 HTML）。
 ---
 
 # 法国股市监测与分析（France Stock Monitor）
@@ -23,7 +23,8 @@ description: 法国股市监测与个股分析估值系统。用于监测法国�
    - 后市/趋势研判 → 模块 5（通常需结合模块 1+3 数据）
 2. 需要行情数据时先运行脚本（见"脚本速查"），**不要凭记忆编造行情数字**。
 3. 需要新闻时用通用搜索并行检索法语关键词（见 `references/data-sources.md` 3.2）。
-4. 按模块工作流产出报告，遵循文末"输出纪律"。
+4. 按模块工作流产出报告，遵循文末"输出纪律"；需要可视化 HTML 报告时，
+   用 `build_report.py` 生成（见 §1 与 §7）。
 
 ## 1. 脚本速查（可在任意工作目录运行）
 
@@ -49,6 +50,13 @@ python <skill>/scripts/fetch_dividend_ranking.py
 # 候选股票池增长/估值数据（选股与组合建模用）
 python <skill>/scripts/fetch_growth_universe.py --print
 
+# 生成 HTML 监测报告（单文件，含 ECharts 图表）
+#   数据目录需包含：watchlist_data.json / dividend_ranking.json / growth_universe.json
+python <skill>/scripts/fetch_market_snapshot.py --json > watchlist_data.json
+python <skill>/scripts/fetch_dividend_ranking.py --json > dividend_ranking.json
+python <skill>/scripts/fetch_growth_universe.py --out growth_universe.json
+python <skill>/scripts/build_report.py --data-dir . --date 2026-08-28 --out 法国股市监测报告.html
+
 # 所有脚本支持 --json 输出结构化数据，便于组织报告
 ```
 
@@ -56,6 +64,9 @@ python <skill>/scripts/fetch_growth_universe.py --print
 - 脚本依赖 Python 3 标准库，无需安装第三方包；Windows/macOS/Linux 通用。
 - 完整接口与字段说明见 `references/data-sources.md`。
 - 行情抓取失败时：重试一次；仍失败则用搜索交叉验证，并在报告注明数据缺失原因。
+- `build_report.py` 说明：
+  - CAC 40 一年走势图数据默认实时抓取（联网），断网时自动回退读取 `cac40_history.json`；
+  - 新闻/后市情景/推荐理由为内置模板，可用 `--content-json` 传入自定义内容覆盖（结构见脚本文末示例）。
 
 ## 2. 模块 1：大盘监测
 
@@ -154,6 +165,10 @@ python <skill>/scripts/fetch_growth_universe.py --print
 [数据截至日期、口径说明；不构成投资建议]
 ```
 
+**生成 HTML 版**：数据准备齐后运行
+`python <skill>/scripts/build_report.py --data-dir <数据目录> --date YYYY-MM-DD --out report.html`
+（新闻/情景/推荐理由如需定制，先写好 JSON 再 `--content-json` 传入；走势图自动实时抓取）。
+
 ## 8. 输出纪律
 
 - **数据必须有来源**：行情来自脚本抓取，新闻来自搜索/原文；每个数字注明口径与日期。
@@ -167,4 +182,5 @@ python <skill>/scripts/fetch_growth_universe.py --print
 
 - `references/data-sources.md` —— 数据接口、字段、媒体清单、搜索策略
 - `references/stock-universe.md` —— 指数与个股代码表、行业分组
-- `references/valuation-methods.md` —— 估值方法论、技术面框架、后市分析框架
+- `references/valuation-methods.md` —— 估值方法论、选股模型、后市分析框架
+- `scripts/build_report.py` —— HTML 报告生成器（数据契约见其 docstring，含 --content-json 示例）
